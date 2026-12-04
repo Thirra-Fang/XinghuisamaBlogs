@@ -25,7 +25,7 @@ Languages: [中文](README.md) · [English](README_en.md)
 | Projects | `url` + `linkType: github \| pan`; pan icon is original silhouette `public/icons/pan-drive.png` via CSS mask |
 | Back button | Post → `/timeline`, chatter detail → `/chatter`; none on projects/friends |
 | Profile bio | Newlines honored; fills the card width |
-| Markdown | Write `$...$` / `$$...$$` in TipTap; KaTeX on detail pages; plain-text list excerpts; CJK punctuation adjacent to bold/italic supported in both site & editor (`remark-cjk-friendly` + `markdown-it-cjk-friendly`) |
+| Markdown | Editor supports **Rich Text / Markdown Source (with optional split preview) / Live Preview** switching with lossless Markdown save & publish; rich-text table row/column controls; `$...$` / `$$...$$` KaTeX math; CJK punctuation bold/italic (`remark-cjk-friendly` + `markdown-it-cjk-friendly`); plain-text excerpts |
 | Console | **Local Sync** = mirror `XHBlogs` + local static build (`out/`); **Remote Upload** = `--skip-build` incremental deploy (Linux `rsync -azc` / Windows SHA256); **git push** = monorepo root; R2 picbed (batch upload in Settings → Gallery) |
 
 See [UpdateLog.md](UpdateLog.md). When changing features, update this README and UpdateLog together.

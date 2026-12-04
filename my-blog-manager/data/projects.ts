@@ -12,6 +12,30 @@ export type Project = {
 
 export const projectsData: Project[] = [
   {
+    "id": "proj_1796371744712",
+    "name": "DataPrep",
+    "url": "https://github.com/Thirra-Fang/DataPrep",
+    "linkType": "github",
+    "description": "DataPrep是一款面向通用表格与时间序列数据的开源数据预处理与可视化分析桌面小软件（同时提供可独立调用的纯 Python 核心库）。 它支持 CSV / Excel 导入与多文件合并、可视化的清洗流水线编排（含安全自定义公式派生列与 JSON 流程复用）、自动空白压缩的紧凑时序总览图、任意两列清洗状态散点对比以及特征相关性热力图，并支持一键导出清洗结果与高清矢量/位图。",
+    "icon": "🚀",
+    "tags": [
+      "python",
+      "shell",
+      "powershell"
+    ]
+  },
+  {
+    "id": "proj_1796371694414",
+    "name": "rustdesk-kde-privacy",
+    "url": "https://github.com/Thirra-Fang/rustdesk-kde-privacy",
+    "linkType": "github",
+    "description": "面向Linux KDE Plasma 6 (Wayland)的RustDesk 虚拟屏防窥工具集。通过创建 KWin 虚拟显示器接管桌面并禁用本机物理面板，在远控时让本机屏幕完全熄灭/黑屏，而远端控制端依然能够流畅查看与操作正常桌面。",
+    "icon": "🚀",
+    "tags": [
+      "Shell"
+    ]
+  },
+  {
     "id": "proj_1795440801771",
     "name": "一些过往的游戏作品集",
     "url": "https://pan.baidu.com/s/1MAU4sEhnyS_ygmo49JKdnw?pwd=af82",

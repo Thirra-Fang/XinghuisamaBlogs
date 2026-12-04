@@ -37,12 +37,26 @@ async def save_draft(request: Request):
     elif payload.get("type") == "about":
         draft_id = "about"
 
+    content_format = payload.get("contentFormat") or "html"
+    raw_content = payload.get("content", "")
+    raw_markdown = payload.get("rawMarkdown")
+    if content_format == "markdown":
+        md_source = raw_markdown if isinstance(raw_markdown, str) else raw_content
+        html_preview = markdown_to_editor_html(md_source)
+        draft_content = html_preview
+        stored_raw_md = md_source
+    else:
+        draft_content = raw_content
+        stored_raw_md = raw_markdown if isinstance(raw_markdown, str) else ""
+
     draft_data = {
         "id": draft_id,
         "type": payload.get("type", "post"),
         "title": payload.get("title", ""),
         "description": payload.get("description", ""),
-        "content": payload.get("content", ""),
+        "content": draft_content,
+        "rawMarkdown": stored_raw_md,
+        "contentFormat": content_format,
         "cover": payload.get("cover", ""),
         "tags": payload.get("tags", []),
         "mood": payload.get("mood", ""),
@@ -144,6 +158,8 @@ async def get_draft(request: Request):
                 "type": doc_type,
                 "title": title or ("关于我" if doc_type == "about" else ""),
                 "content": html_content,
+                "rawMarkdown": md_body,
+                "contentFormat": "html",
                 "tags": tags,
                 "cover": cover,
                 "description": description,
@@ -155,6 +171,29 @@ async def get_draft(request: Request):
             return {"success": False, "message": f"解析物理文件失败: {str(e)}"}
 
     return {"success": False, "message": "未找到相关文件"}
+
+
+@router.post("/convert")
+async def convert_content(request: Request):
+    """使用与落盘一致的转换引擎，在富文本 HTML 与 Markdown 源码间按需双向转换。"""
+    try:
+        payload = await request.json()
+    except Exception:
+        return {"success": False, "message": "JSON 解析失败"}
+
+    direction = payload.get("direction", "")
+    text = payload.get("content", "")
+    if not isinstance(text, str):
+        return {"success": False, "message": "content 必须是字符串"}
+
+    try:
+        if direction == "html_to_md":
+            return {"success": True, "result": editor_html_to_markdown(text)}
+        if direction == "md_to_html":
+            return {"success": True, "result": markdown_to_editor_html(text)}
+        return {"success": False, "message": f"不支持的转换方向: {direction}"}
+    except Exception as e:
+        return {"success": False, "message": f"转换失败: {str(e)}"}
 
 
 @router.post("/delete")
@@ -208,7 +247,10 @@ async def sync_local_operations(request: Request):
             if not final_id or final_id == 'new':
                 final_id = f"{doc_type}_{int(time.time())}"
 
-            md_content = editor_html_to_markdown(data.get("content", ""))
+            if data.get("contentFormat") == "markdown":
+                md_content = data.get("content", "")
+            else:
+                md_content = editor_html_to_markdown(data.get("content", ""))
 
             # 🌟 处理日期与精确时间
             input_date = str(data.get("date", "")).strip()

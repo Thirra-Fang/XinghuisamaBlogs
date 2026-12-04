@@ -25,7 +25,7 @@
 | 项目 | `url` + `linkType: github \| pan`；网盘用原图轮廓 `public/icons/pan-drive.png` mask 图标 |
 | 返回上一级 | 文章 → `/timeline`，杂谈详情 → `/chatter`；项目 / 友链无该按钮 |
 | 首页简介 | `bio` 支持换行并撑满名片栏 |
-| Markdown | TipTap 写 `$...$` / `$$...$$`；详情 KaTeX；列表摘要为纯文本；展示页与编辑器均支持中文标点紧邻加粗/斜体（`remark-cjk-friendly` + `markdown-it-cjk-friendly`） |
+| Markdown | 编辑器支持 **富文本 / MD 源码（含分栏预览）/ 效果预览** 三态切换与无损 Markdown 直出保存；富文本工具栏内置表格增删行列；支持 `$...$` / `$$...$$`（详情 KaTeX）、中文标点紧邻加粗/斜体（`remark-cjk-friendly` + `markdown-it-cjk-friendly`）与列表纯文本摘要 |
 | 控制台 | **本地同步** = 镜像 `XHBlogs` + 本地静态打包（`out/`）；**远程上传** = `--skip-build` 增量上传到远端静态主机（Linux `rsync -azc` / Windows SHA256）；**git推送** = monorepo 根；图床 R2（设置 → 图库可批量上传） |
 
 变更记在 [UpdateLog.md](UpdateLog.md)。改功能时请同步更新本 README 与 UpdateLog。

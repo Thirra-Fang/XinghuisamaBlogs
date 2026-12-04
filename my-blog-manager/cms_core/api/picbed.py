@@ -82,8 +82,10 @@ def _save_manifest(items: list[dict]) -> None:
 
 def _safe_filename(name: str | None) -> str:
     base = Path(name or "image.bin").name
-    base = re.sub(r"[^\w.\-]+", "_", base)[:80] or "image.bin"
-    return base
+    stem, ext = os.path.splitext(base)
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")[:64] or "image"
+    safe_ext = re.sub(r"[^A-Za-z0-9.]+", "", ext)[:16]
+    return f"{safe_stem}{safe_ext}" or "image.bin"
 
 
 def _s3_client(cfg: dict[str, str]):

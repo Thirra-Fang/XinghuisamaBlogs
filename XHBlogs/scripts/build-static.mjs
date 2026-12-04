@@ -63,8 +63,24 @@ process.on('exit', () => {
   }
 });
 
+function ensureFreshNextCache() {
+  const nextDir = path.join(root, '.next');
+  const marker = path.join(nextDir, '.workspace-root');
+  if (fs.existsSync(nextDir)) {
+    let recorded = '';
+    try {
+      if (fs.existsSync(marker)) recorded = fs.readFileSync(marker, 'utf8').trim();
+    } catch {}
+    if (recorded !== root) {
+      console.log('[build-static] stale .next cache detected (path changed); clearing .next');
+      fs.rmSync(nextDir, { recursive: true, force: true });
+    }
+  }
+}
+
 try {
   recoverInterruptedState();
+  ensureFreshNextCache();
   parks.forEach((p, i) => {
     parked[i] = park(p.src, p.dest);
   });
@@ -89,6 +105,11 @@ try {
   if (r.status !== 0) {
     process.exit(r.status ?? 1);
   }
+
+  try {
+    fs.mkdirSync(path.join(root, '.next'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.next', '.workspace-root'), root + '\n', 'utf8');
+  } catch {}
 
   const outDir = path.join(root, 'out');
   if (!fs.existsSync(path.join(outDir, 'index.html'))) {

@@ -31,11 +31,12 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { createLowlight, all } from 'lowlight';
 
 import {
-  Undo2, Redo2, Eraser, Bold, Italic, Underline as UnderlineIcon, Strikethrough,
+  Undo2, Redo2, Bold, Italic, Underline as UnderlineIcon, Strikethrough,
   AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo,
   Highlighter, Code2, Heading1, Heading2, Heading3,
   Type, ImageIcon, Quote, RemoveFormatting, ChevronDown,
-  Pipette, Hash, Check, Link2, Superscript as SupIcon, Subscript as SubIcon, Minus, Palette, Lock
+  Pipette, Hash, Check, Link2, Superscript as SupIcon, Subscript as SubIcon, Palette, Lock,
+  FileText, Eye, Columns2, Table as TableIcon, Trash2
 } from 'lucide-react';
 
 const lowlight = createLowlight(all);
@@ -139,24 +140,52 @@ const CustomColorPicker = ({ activeColor, onSelect, onConfirm, recentColors, onC
 export interface RichTextEditorHandle {
   insertImage: (url: string) => void;
   getContent: () => string;
+  getContentFormat: () => 'html' | 'markdown';
 }
 
 interface EditorProps {
   title: string;
   setTitle: (val: string) => void;
   initialContent?: string;
+  initialRawMarkdown?: string;
+  initialContentFormat?: 'html' | 'markdown';
   onOpenImageTool: () => void;
   isTitleLocked?: boolean;
   onChange?: () => void;
 }
 
-const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, setTitle, initialContent, onOpenImageTool, isTitleLocked, onChange }, ref) => {
+type EditorViewMode = 'rich' | 'markdown' | 'preview';
+
+const GFM_TABLE_TEMPLATE = `\n| 列 1 | 列 2 | 列 3 |\n| :--- | :---: | ---: |\n| 内容 1 | 内容 2 | 内容 3 |\n| 内容 4 | 内容 5 | 内容 6 |\n`;
+
+const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({
+  title,
+  setTitle,
+  initialContent,
+  initialRawMarkdown,
+  initialContentFormat,
+  onOpenImageTool,
+  isTitleLocked,
+  onChange,
+}, ref) => {
   const [textColors, setTextColors] = useState<string[]>(['#6366F1', '#000000']);
   const [highlightColors, setHighlightColors] = useState<string[]>(['#FEF08A', '#BBF7D0']);
   const [showTextPicker, setShowTextPicker] = useState(false);
   const [showHighlightPicker, setShowHighlightPicker] = useState(false);
 
+  const [viewMode, setViewMode] = useState<EditorViewMode>('rich');
+  const [splitPreview, setSplitPreview] = useState(false);
+  const [markdownText, setMarkdownText] = useState('');
+  const [previewHtml, setPreviewHtml] = useState('');
+  const [isConverting, setIsConverting] = useState(false);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+
   const loadedContentRef = useRef<string | null>(null);
+  const loadedRawMdRef = useRef<string | undefined>(undefined);
+  const richDirtyRef = useRef(false);
+  const mdDirtyRef = useRef(false);
+  const hasRawMdRef = useRef(false);
+  const mdTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [, setRenderTrigger] = useState(0);
 
   const editor = useEditor({
@@ -196,6 +225,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, s
     content: initialContent || '',
     immediatelyRender: false,
     onUpdate: () => {
+      richDirtyRef.current = true;
       if (onChange) onChange();
     },
     onTransaction: () => {
@@ -206,49 +236,200 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, s
     },
   });
 
+  const getSerializedRichHtml = () => {
+    if (!editor) return '';
+    let html = editor.getHTML();
+    html = html.replace(/<p><\/p>/gi, '<br>&zwj;');
+    html = html.replace(/<p><br><\/p>/gi, '<br>&zwj;');
+    return html;
+  };
+
+  const applyHtmlToEditor = (htmlStr: string) => {
+    if (!editor) return;
+    const trimmed = htmlStr.trim();
+    if (!trimmed) {
+      editor.commands.setContent('', { emitUpdate: false });
+      return;
+    }
+    if (trimmed.startsWith('<')) {
+      const parser = PMDOMParser.fromSchema(editor.schema);
+      const wrapper = document.createElement('div');
+      wrapper.innerHTML = htmlStr;
+      const doc = parser.parse(wrapper);
+      editor.commands.setContent(doc.toJSON() as any, { emitUpdate: false });
+    } else {
+      editor.commands.setContent(htmlStr, { emitUpdate: false });
+    }
+  };
+
+  const callConvertApi = async (direction: 'html_to_md' | 'md_to_html', text: string): Promise<string | null> => {
+    try {
+      const configRes = await fetch(`/backend_config.json?t=${Date.now()}`);
+      const config = await configRes.json();
+      const res = await fetch(`http://127.0.0.1:${config.api_port}/api/drafts/convert`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ direction, content: text }),
+      });
+      const data = await res.json();
+      if (data.success && typeof data.result === 'string') return data.result;
+    } catch (e) {
+      console.error('Markdown 转换接口异常:', e);
+    }
+    return null;
+  };
+
+  const insertAtMarkdownCursor = (snippet: string) => {
+    const el = mdTextareaRef.current;
+    if (el) {
+      const start = el.selectionStart ?? markdownText.length;
+      const end = el.selectionEnd ?? markdownText.length;
+      const next = markdownText.slice(0, start) + snippet + markdownText.slice(end);
+      setMarkdownText(next);
+      mdDirtyRef.current = true;
+      hasRawMdRef.current = true;
+      if (onChange) onChange();
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + snippet.length;
+        el.setSelectionRange(pos, pos);
+      });
+    } else {
+      setMarkdownText(prev => prev + snippet);
+      mdDirtyRef.current = true;
+      hasRawMdRef.current = true;
+      if (onChange) onChange();
+    }
+  };
+
+  const handleViewModeChange = async (target: EditorViewMode) => {
+    if (target === viewMode || isConverting) return;
+
+    if (viewMode === 'rich' && (target === 'markdown' || target === 'preview')) {
+      if (richDirtyRef.current || !hasRawMdRef.current) {
+        const html = getSerializedRichHtml();
+        const stripped = html.replace(/<br\s*\/?>|&zwj;|\s+/gi, '');
+        if (!stripped) {
+          setMarkdownText('');
+          hasRawMdRef.current = true;
+          richDirtyRef.current = false;
+          mdDirtyRef.current = false;
+        } else {
+          setIsConverting(true);
+          const converted = await callConvertApi('html_to_md', html);
+          setIsConverting(false);
+          if (converted !== null) {
+            setMarkdownText(converted);
+            hasRawMdRef.current = true;
+            richDirtyRef.current = false;
+            mdDirtyRef.current = false;
+          }
+        }
+      }
+      setViewMode(target);
+      return;
+    }
+
+    if ((viewMode === 'markdown' || viewMode === 'preview') && target === 'rich') {
+      if (mdDirtyRef.current) {
+        setIsConverting(true);
+        const converted = await callConvertApi('md_to_html', markdownText);
+        setIsConverting(false);
+        if (converted !== null) {
+          applyHtmlToEditor(converted);
+          mdDirtyRef.current = false;
+          richDirtyRef.current = false;
+        }
+      }
+      setViewMode('rich');
+      return;
+    }
+
+    setViewMode(target);
+  };
+
   useImperativeHandle(ref, () => ({
     insertImage: (url: string) => {
+      if (viewMode === 'markdown') {
+        insertAtMarkdownCursor(`\n![image](${url})\n`);
+        return;
+      }
       if (editor) {
         editor.chain().focus().setImage({ src: url }).run();
+        richDirtyRef.current = true;
         if (onChange) onChange();
       }
     },
+    getContentFormat: () => {
+      if (viewMode === 'markdown' || viewMode === 'preview' || mdDirtyRef.current) {
+        return 'markdown';
+      }
+      return 'html';
+    },
     getContent: () => {
-      if (!editor) return '';
-      let html = editor.getHTML();
-
-      html = html.replace(/<p><\/p>/gi, '<br>&zwj;');
-      html = html.replace(/<p><br><\/p>/gi, '<br>&zwj;');
-
-      return html;
+      if (viewMode === 'markdown' || viewMode === 'preview' || mdDirtyRef.current) {
+        return markdownText;
+      }
+      return getSerializedRichHtml();
     }
-  }), [editor, onChange]);
+  }), [editor, onChange, viewMode, markdownText]);
 
   useEffect(() => {
     if (!editor || !initialContent) return;
     if (loadedContentRef.current !== initialContent) {
       // 🌟 检测输入是不是 HTML（后端 /get 用 python-markdown 转出来的是 HTML）。
-      //    tiptap-markdown 的 setContent 会强制把内容丢给 markdown-it 解析，
-      //    对 markdown 粘贴/新建是好事；但对 HTML，markdown-it 会按 CommonMark 把
-      //    `<p>front</p>` 后面的 `<pre class="..."><code class="language-...">` 吞进同一个
-      //    html_block，导致代码块被错误关闭，代码内的 `# 注释` 行被当成 h1 标题，
-      //    把代码拦腰斩断（这是用户报告的"编辑已发布文章时代码被切断"）。
-      //    修法：HTML 输入走 ProseMirror DOMParser 直接解析成 JSON，再用 setContent(json)
-      //    喂回去——Markdown 扩展的 parser.parse 对非字符串输入直接返回原值，不走 markdown-it。
-      const trimmed = initialContent.trim();
-      if (trimmed.startsWith('<')) {
-        const parser = PMDOMParser.fromSchema(editor.schema);
-        const wrapper = document.createElement('div');
-        wrapper.innerHTML = initialContent;
-        const doc = parser.parse(wrapper);
-        editor.commands.setContent(doc.toJSON() as any, { emitUpdate: false });
-      } else {
-        // 纯 markdown 文本（粘贴场景下不太可能到这里，但保留这条路径以防万一）
-        editor.commands.setContent(initialContent, { emitUpdate: false });
-      }
+      //    HTML 输入走 ProseMirror DOMParser 直接解析成 JSON，避免 markdown-it 吞代码块。
+      applyHtmlToEditor(initialContent);
       loadedContentRef.current = initialContent;
+      richDirtyRef.current = false;
     }
   }, [editor, initialContent]);
+
+  useEffect(() => {
+    if (initialRawMarkdown === undefined) return;
+    if (loadedRawMdRef.current !== initialRawMarkdown) {
+      loadedRawMdRef.current = initialRawMarkdown;
+      setMarkdownText(initialRawMarkdown);
+      hasRawMdRef.current = true;
+      richDirtyRef.current = false;
+      mdDirtyRef.current = false;
+      if (initialContentFormat === 'markdown') {
+        setViewMode('markdown');
+      }
+    }
+  }, [initialRawMarkdown, initialContentFormat]);
+
+  useEffect(() => {
+    const needPreview = viewMode === 'preview' || (viewMode === 'markdown' && splitPreview);
+    if (!needPreview) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setIsPreviewLoading(true);
+      try {
+        const res = await fetch('/api/render-markdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ markdown: markdownText }),
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (data.success && typeof data.html === 'string') {
+          setPreviewHtml(data.html);
+        }
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          console.error('预览渲染失败:', err);
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsPreviewLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [viewMode, splitPreview, markdownText]);
 
   if (!editor) return null;
 
@@ -292,10 +473,13 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, s
         .editor-content-area ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
 
         /* 🌟 表格基础样式：让粘贴/解析进来的 GFM 表格在编辑器里可见可编辑 */
-        .editor-content-area table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; }
+        .editor-content-area table, .md-preview-area table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; }
         .editor-content-area th, .editor-content-area td { border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; text-align: left; }
-        .editor-content-area th { background: rgba(99,102,241,0.08); font-weight: 700; }
-        .dark .editor-content-area th, .dark .editor-content-area td { border-color: #475569; }
+        .md-preview-area th, .md-preview-area td { border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; }
+        .editor-content-area th, .md-preview-area th { background: rgba(99,102,241,0.08); font-weight: 700; }
+        .dark .editor-content-area th, .dark .editor-content-area td, .dark .md-preview-area th, .dark .md-preview-area td { border-color: #475569; }
+        .md-preview-area pre { background: #282c34; color: #abb2bf; padding: 1.25rem; border-radius: 1.25rem; overflow-x: auto; }
+        .md-preview-area pre code { background: transparent !important; color: inherit !important; padding: 0 !important; }
 
         .editor-content-area s, .editor-content-area del { text-decoration-line: line-through !important; opacity: 0.6; }
 
@@ -357,8 +541,49 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, s
             <span className="text-[10px] font-black uppercase tracking-widest">System Locked</span>
           </div>
         )}
+
+        {/* 🌟 富文本 / MD 源码 / 效果预览 视图切换 */}
+        <div className="shrink-0 flex items-center gap-1 p-1 rounded-2xl bg-slate-200/60 dark:bg-slate-900/60 border border-white/40 dark:border-white/10 backdrop-blur-md">
+          <button
+            type="button"
+            disabled={isConverting}
+            onClick={() => handleViewModeChange('rich')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+              viewMode === 'rich'
+                ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/30'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            <FileText size={14} /> 富文本
+          </button>
+          <button
+            type="button"
+            disabled={isConverting}
+            onClick={() => handleViewModeChange('markdown')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+              viewMode === 'markdown'
+                ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/30'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            <Code2 size={14} /> MD 源码
+          </button>
+          <button
+            type="button"
+            disabled={isConverting}
+            onClick={() => handleViewModeChange('preview')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+              viewMode === 'preview'
+                ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/30'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            <Eye size={14} /> 效果预览
+          </button>
+        </div>
       </div>
 
+      {viewMode === 'rich' && (
       <div className="shrink-0 px-8 py-2.5 border-y border-white/20 dark:border-white/10 flex flex-wrap items-center gap-1.5 bg-white/10 dark:bg-black/20 backdrop-blur-md z-50">
         <div className="flex items-center gap-1"><Btn onClick={() => editor.chain().focus().undo().run()}><Undo2 size={16}/></Btn><Btn onClick={() => editor.chain().focus().redo().run()}><Redo2 size={16}/></Btn><Btn onClick={() => editor.chain().focus().unsetAllMarks().run()}><RemoveFormatting size={16}/></Btn></div>
         <div className="w-px h-6 bg-slate-400/20 mx-1" />
@@ -408,8 +633,24 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, s
           <Btn onClick={() => editor.chain().focus().toggleSuperscript().run()} active={editor.isActive('superscript')}><SupIcon size={16}/></Btn>
           <Btn onClick={() => editor.chain().focus().toggleSubscript().run()} active={editor.isActive('subscript')}><SubIcon size={16}/></Btn>
           <Btn onClick={toggleLink} active={editor.isActive('link')}><Link2 size={16}/></Btn>
-          <Btn onClick={onOpenImageTool}><ImageIcon size={16} className="text-indigo-500"/></Btn>
+          <Btn onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} active={editor.isActive('table')} title="插入 3×3 表格"><TableIcon size={16}/></Btn>
+          <Btn onClick={onOpenImageTool} title="插入图片"><ImageIcon size={16} className="text-indigo-500"/></Btn>
         </div>
+
+        {editor.isActive('table') && (
+          <div className="flex flex-wrap items-center gap-1 ml-2 bg-indigo-500/10 p-1 px-2.5 rounded-2xl border border-indigo-500/25 border-dashed">
+            <button type="button" onClick={() => editor.chain().focus().addRowBefore().run()} className="px-2 py-1 text-[10px] font-bold hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">+上行</button>
+            <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()} className="px-2 py-1 text-[10px] font-bold hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">+下行</button>
+            <button type="button" onClick={() => editor.chain().focus().deleteRow().run()} className="px-2 py-1 text-[10px] font-bold text-rose-500 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">删行</button>
+            <span className="w-px h-3.5 bg-indigo-500/25 mx-0.5" />
+            <button type="button" onClick={() => editor.chain().focus().addColumnBefore().run()} className="px-2 py-1 text-[10px] font-bold hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">+左列</button>
+            <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()} className="px-2 py-1 text-[10px] font-bold hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">+右列</button>
+            <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()} className="px-2 py-1 text-[10px] font-bold text-rose-500 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">删列</button>
+            <span className="w-px h-3.5 bg-indigo-500/25 mx-0.5" />
+            <button type="button" onClick={() => editor.chain().focus().toggleHeaderRow().run()} className="px-2 py-1 text-[10px] font-bold hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all">表头</button>
+            <button type="button" onClick={() => editor.chain().focus().deleteTable().run()} className="px-2 py-1 text-[10px] font-bold text-rose-600 hover:bg-rose-500 hover:text-white rounded-lg transition-all flex items-center gap-0.5"><Trash2 size={11}/>删表</button>
+          </div>
+        )}
 
         {editor.isActive('image') && <div className="flex items-center gap-1 ml-4 bg-indigo-500/10 p-1 px-3 rounded-2xl border border-indigo-500/20 border-dashed animate-in slide-in-from-left">{['25%', '50%', '75%', '100%'].map(s => <button key={s} onClick={() => editor.chain().focus().updateAttributes('image', { width: s }).run()} className="px-2 py-1 text-[9px] font-bold hover:bg-white rounded-lg transition-all">{s}</button>)}</div>}
         <div className="flex-1" />
@@ -439,12 +680,101 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, EditorProps>(({ title, s
           </div>
         </div>
       </div>
+      )}
+
+      {viewMode === 'markdown' && (
+        <div className="shrink-0 px-8 py-2.5 border-y border-white/20 dark:border-white/10 flex flex-wrap items-center gap-2 bg-white/10 dark:bg-black/20 backdrop-blur-md z-50">
+          <button
+            type="button"
+            onClick={() => insertAtMarkdownCursor(GFM_TABLE_TEMPLATE)}
+            className="px-3 py-1.5 rounded-xl bg-white/60 dark:bg-slate-800/70 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-black flex items-center gap-1.5 transition-all border border-white/40 dark:border-white/10"
+          >
+            <TableIcon size={14} /> 插入 GFM 表格
+          </button>
+          <button
+            type="button"
+            onClick={onOpenImageTool}
+            className="px-3 py-1.5 rounded-xl bg-white/60 dark:bg-slate-800/70 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-black flex items-center gap-1.5 transition-all border border-white/40 dark:border-white/10"
+          >
+            <ImageIcon size={14} className="text-indigo-500" /> 插入图片
+          </button>
+          <button
+            type="button"
+            onClick={() => setSplitPreview(v => !v)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all border ${
+              splitPreview
+                ? 'bg-indigo-500 text-white border-indigo-500 shadow-md shadow-indigo-500/30'
+                : 'bg-white/60 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-white/40 dark:border-white/10 hover:bg-white'
+            }`}
+          >
+            <Columns2 size={14} /> {splitPreview ? '关闭分栏预览' : '开启分栏预览'}
+          </button>
+          <div className="flex-1" />
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            MD 源码直出模式 · 保存与发布保留表格对齐与原格式
+          </span>
+        </div>
+      )}
+
+      {viewMode === 'preview' && (
+        <div className="shrink-0 px-8 py-2.5 border-y border-white/20 dark:border-white/10 flex items-center justify-between bg-white/10 dark:bg-black/20 backdrop-blur-md z-50">
+          <span className="text-xs font-black text-slate-600 dark:text-slate-300">
+            实时网页渲染预览（与展示站共用 renderMarkdown 引擎：GFM 表格 / KaTeX / 代码高亮 / 中文标点加粗）
+          </span>
+          {isPreviewLoading && <span className="text-[11px] font-bold text-indigo-500">渲染中…</span>}
+        </div>
+      )}
 
       {/* 将弹窗从 Toolbar 结构中抽离出来，独立于 Flex 布局之外！ */}
       {showTextPicker && <CustomColorPicker activeColor="#6366F1" recentColors={textColors} onClose={() => setShowTextPicker(false)} onSelect={(c: string) => editor.chain().focus().setColor(c).run()} onConfirm={(c: string) => { if(!textColors.includes(c)) setTextColors(p => [c, ...p].slice(0, 6)); setShowTextPicker(false); }} />}
       {showHighlightPicker && <CustomColorPicker activeColor="#FEF08A" recentColors={highlightColors} onClose={() => setShowHighlightPicker(false)} onSelect={(c: string) => editor.chain().focus().setHighlight({ color: c }).run()} onConfirm={(c: string) => { if(!highlightColors.includes(c)) setHighlightColors(p => [c, ...p].slice(0, 6)); setShowHighlightPicker(false); }} />}
 
-      <div className="flex-1 overflow-y-auto px-12 py-12 custom-scrollbar"><EditorContent editor={editor} /></div>
+      {viewMode === 'rich' && (
+        <div className="flex-1 overflow-y-auto px-12 py-12 custom-scrollbar"><EditorContent editor={editor} /></div>
+      )}
+
+      {viewMode === 'markdown' && (
+        <div className={`flex-1 min-h-0 flex ${splitPreview ? 'flex-row divide-x divide-slate-200/60 dark:divide-white/10' : 'flex-col'}`}>
+          <div className={`${splitPreview ? 'w-1/2' : 'w-full'} h-full flex flex-col min-h-0`}>
+            <textarea
+              ref={mdTextareaRef}
+              value={markdownText}
+              onChange={(e) => {
+                setMarkdownText(e.target.value);
+                mdDirtyRef.current = true;
+                hasRawMdRef.current = true;
+                if (onChange) onChange();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  insertAtMarkdownCursor('  ');
+                }
+              }}
+              spellCheck={false}
+              placeholder="在此直接编写或调整 Markdown 原文（支持 GFM 表格 | :--- | :---: | ---: |、$公式$、代码块）..."
+              className="flex-1 w-full h-full resize-none bg-transparent px-10 py-8 font-mono text-sm leading-7 text-slate-800 dark:text-slate-100 outline-none custom-scrollbar"
+            />
+          </div>
+          {splitPreview && (
+            <div className="w-1/2 h-full overflow-y-auto px-10 py-8 custom-scrollbar">
+              <div
+                className="md-preview-area prose prose-slate dark:prose-invert prose-lg max-w-none font-serif leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: previewHtml || '<p class="text-slate-400">暂无内容</p>' }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {viewMode === 'preview' && (
+        <div className="flex-1 overflow-y-auto px-12 py-12 custom-scrollbar">
+          <div
+            className="md-preview-area prose prose-slate dark:prose-invert prose-lg max-w-none font-serif leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: previewHtml || '<p class="text-slate-400">暂无内容</p>' }}
+          />
+        </div>
+      )}
     </div>
   );
 });

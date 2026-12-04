@@ -15,6 +15,7 @@ import uvicorn
 import time
 import socket
 import json
+import shutil
 import subprocess
 import traceback
 from pathlib import Path
@@ -101,6 +102,28 @@ def stop_frontend():
 def on_shown():
     webview.windows[0].maximize()
 
+def ensure_fresh_next_cache(base_dir: str) -> None:
+    """Clear stale .next Turbopack cache if the project directory was moved."""
+    next_dir = Path(base_dir) / ".next"
+    marker = next_dir / ".workspace-root"
+    current = str(Path(base_dir).resolve())
+    if next_dir.exists():
+        recorded = ""
+        try:
+            if marker.is_file():
+                recorded = marker.read_text(encoding="utf-8").strip()
+        except OSError:
+            recorded = ""
+        if recorded != current:
+            print("🧹 [开发模式] 检测到项目路径变更或旧缓存，正在清理 .next 缓存...", flush=True)
+            shutil.rmtree(next_dir, ignore_errors=True)
+    next_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        marker.write_text(current + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def main():
     global frontend_process
     frontend_port = get_free_port()
@@ -127,6 +150,7 @@ def main():
         frontend_process = subprocess.Popen(["node", "server.js"], cwd=standalone_dir, env=env_vars)
     else:
         print("🛠️ [开发模式] 启动本地控制台源码...")
+        ensure_fresh_next_cache(BASE_DIR)
         frontend_process = subprocess.Popen(
             ["node", str(Path(BASE_DIR) / "node_modules/next/dist/bin/next"),
              "dev", "--hostname", "127.0.0.1", "--port", str(frontend_port)],

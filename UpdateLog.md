@@ -1,5 +1,10 @@
 ## Unreleased
 
+- **编辑器 MD 源码 / 效果预览切换与表格格式编辑**：
+  - 归档（文章）、杂谈与关于页编辑器顶部新增 **富文本 / MD 源码 / 效果预览** 视图切换（MD 源码支持一键开启左右分栏实时预览、Tab 缩进与快捷插入 GFM 表格模板）；新增 `/api/render-markdown` 复用与展示站一致的 `renderMarkdown` 引擎。
+  - 后端 `/api/drafts/get` 返回原始 `rawMarkdown`，新增 `/api/drafts/convert` 统一双向转换；在 MD 源码/预览模式下保存草稿或发布时走 `contentFormat: "markdown"` 无损直出，完整保留 GFM 表格列对齐（`:---:` / `---:`）与原格式。
+  - 富文本工具栏新增「插入 3×3 表格」按钮及表格内上下文操作条（增删行/列、切换表头、删表）。
+- **迁移目录 `.next` 缓存自愈与 R2 文件名规范**：`launcher.py` 与 `XHBlogs/scripts/build-static.mjs` 启动/构建前校验 `.next/.workspace-root`，检测到项目路径变更自动清理失效 Turbopack 缓存；`picbed.py` 上传文件名规范为纯 ASCII 避免中文截图名触发预加载头 `ByteString` 警告。
 - **跨机拉取依赖自愈**：`sync.py`（「本地同步」）与 `deploy-static-site-remote.py` 自动检测 `package.json` / `package-lock.json` 更新并触发 `npm ci`（并修复 Windows 下流式调用 `npm.cmd` 的 `shell` 参数），避免拉取新增前端依赖后构建报 `Module not found`。
 
 - **控制台「同步 Blog」拆分与增量上传优化**：

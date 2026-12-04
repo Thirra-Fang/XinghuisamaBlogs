@@ -30,6 +30,8 @@ function EditorContent() {
   const [summary, setSummary] = useState('');
   const [mood, setMood] = useState('');
   const [content, setContent] = useState('');
+  const [rawMarkdown, setRawMarkdown] = useState<string | undefined>(undefined);
+  const [contentFormat, setContentFormat] = useState<'html' | 'markdown'>('html');
   const [date, setDate] = useState('');
 
   const [historyPostTags, setHistoryPostTags] = useState<string[]>([]);
@@ -88,6 +90,8 @@ function EditorContent() {
             setSummary(data.draft.description || '');
             setMood(data.draft.mood || '');
             setContent(data.draft.content || '');
+            setRawMarkdown(typeof data.draft.rawMarkdown === 'string' ? data.draft.rawMarkdown : undefined);
+            setContentFormat(data.draft.contentFormat === 'markdown' ? 'markdown' : 'html');
 
             setTimeout(() => setHasUnsavedChanges(false), 500);
             showToast("✅ 已读取本地源数据", "success");
@@ -129,10 +133,14 @@ function EditorContent() {
     if (!title.trim() && docType !== 'about') {
       showToast("⚠️ 请填写标题", "warning"); return;
     }
+    const currentFormat = editorRef.current?.getContentFormat() || 'html';
+    const currentContent = editorRef.current?.getContent() || '';
     const payload = {
       id: docType === 'about' ? 'about' : (currentDocId === 'new' ? null : currentDocId),
       type: docType, title, tags, cover, mood, description: summary,
-      content: editorRef.current?.getContent() || '',
+      content: currentContent,
+      contentFormat: currentFormat,
+      rawMarkdown: currentFormat === 'markdown' ? currentContent : undefined,
       date: date || new Date().toISOString().split('T')[0],
       published: isPublish
     };
@@ -227,6 +235,8 @@ function EditorContent() {
               title={title}
               setTitle={(val) => { setTitle(val); setHasUnsavedChanges(true); }}
               initialContent={content}
+              initialRawMarkdown={rawMarkdown}
+              initialContentFormat={contentFormat}
               isTitleLocked={docType === 'about'}
               onOpenImageTool={() => { setImgToolTarget('editor'); setIsImgToolOpen(true); }}
               onChange={() => setHasUnsavedChanges(true)}
