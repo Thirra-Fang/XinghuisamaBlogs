@@ -3,14 +3,7 @@ import path from 'path';
 import matter from 'gray-matter';
 import Link from 'next/link';
 
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm'; // 🌟 核心引入：支持删除线和表格等 GFM 语法
-import remarkRehype from 'remark-rehype';
-import rehypeHighlight from 'rehype-highlight';
-import rehypeStringify from 'rehype-stringify';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
+import { renderMarkdown } from '../../../lib/renderMarkdown.mjs';
 
 // 引入高亮主题
 import 'highlight.js/styles/atom-one-dark.css';
@@ -22,8 +15,6 @@ import ClientSocials from '../../../components/ClientSocials';
 import ClientTOC from '../../../components/ClientTOC';
 import BackButton from '../../../components/BackButton';
 import Comments from '../../../components/Comments';
-import SidebarLyric from '../../../components/SidebarLyric';
-
 export async function generateStaticParams() {
   const postsDirectory = path.join(process.cwd(), 'posts');
   if (!fs.existsSync(postsDirectory)) return [];
@@ -35,6 +26,17 @@ export async function generateStaticParams() {
     .map((name) => ({
       slug: name.replace(/\.md$/, ''),
     }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const fullPath = path.join(process.cwd(), 'posts', `${slug}.md`);
+  if (!fs.existsSync(fullPath)) {
+    return { title: siteConfig.title };
+  }
+  const { data } = matter(fs.readFileSync(fullPath, 'utf8'));
+  const name = data.title || '无标题';
+  return { title: `${name} | ${siteConfig.title}` };
 }
 
 function extractToc(content: string) {
@@ -96,26 +98,11 @@ async function getPostData(slug: string) {
 
   // ==========================================
 
-  const processedContent = await unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkMath)
-    // 🌟 allowDangerousHtml 必须开启，这样上面生成的 <br/> 才能顺利通过变成真正的换行！
-    .use(remarkRehype, { allowDangerousHtml: true })
-    // 🌟 核心升级：开启代码语言自动侦测，并限制白名单，大幅提高 C++ 和常用语言的猜中率！
-    // @ts-ignore
-    .use(rehypeHighlight, {
-      detect: true,
-      ignoreMissing: true,
-      subset: ['cpp', 'c', 'python', 'java', 'javascript', 'typescript', 'go', 'rust', 'bash', 'json', 'html', 'css', 'sql', 'xml']
-    })
-    .use(rehypeKatex)
-    .use(rehypeStringify, { allowDangerousHtml: true })
-    .process(content);
+  const contentHtml = await renderMarkdown(content);
 
   return {
     slug,
-    contentHtml: processedContent.toString(),
+    contentHtml,
     toc: extractToc(content),
     title: data.title,
     date: data.date,
@@ -154,7 +141,7 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
             </div>
 
             <div className="p-5 md:p-12 relative">
-              <BackButton />
+              <BackButton href="/timeline" />
 
               <header className="mb-6 md:mb-8 border-b border-slate-300/50 dark:border-slate-700 pb-5 md:pb-6 relative">
                 <h1 className="text-2xl md:text-4xl font-bold text-slate-900 dark:text-white mb-4 tracking-tight transition-colors duration-700 pr-16 md:pr-24 leading-snug">
@@ -315,8 +302,6 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
               <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium mb-4">{siteConfig.bio}</p>
               <ClientSocials />
             </div>
-
-            <SidebarLyric />
 
             <div className="bg-white/60 dark:bg-slate-800/50 backdrop-blur-xl rounded-3xl p-6 border border-white/40 dark:border-white/10 shadow-xl">
               <h3 className="font-black text-slate-900 dark:text-white mb-4 border-l-4 border-indigo-500 pl-2 text-sm">RECOMMENDED</h3>

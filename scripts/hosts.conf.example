@@ -1,0 +1,4 @@
+# Copy this file to scripts/hosts.conf and fill in your SSH host aliases (one alias per line).
+# Aliases are resolved via ~/.ssh/config. scripts/hosts.conf is git-ignored.
+# host1
+# host2

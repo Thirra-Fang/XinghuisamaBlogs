@@ -2,8 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import Navbar from '../../components/Navbar';
-import PageTransition from '../../components/PageTransition';
 import ChatterBoard from './ChatterBoard';
+import { mdExcerpt } from '../../lib/mdExcerpt';
 
 export const metadata = {
   title: "杂谈 | XingHuiSama の 博客",
@@ -33,7 +33,7 @@ export default function ChatterPage() {
         tags: data.tags || [],
         mood: data.mood || '',
         cover: data.cover || '',
-        content: content.replace(/^#+ .*\n/m, '')
+        content: mdExcerpt(content.replace(/^#+ .*\n/m, ''))
       };
     }).sort((a, b) => (new Date(b.date).getTime() - new Date(a.date).getTime()));
   } catch (e) {
@@ -43,9 +43,8 @@ export default function ChatterPage() {
   return (
     <div className="min-h-screen relative pb-10">
       <Navbar />
-      <PageTransition>
-        <ChatterBoard chatters={chatters} />
-      </PageTransition>
+      {/* 不包 PageTransition：opacity/transform 祖先会让卡片在 WebKit 下卡透明 */}
+      <ChatterBoard chatters={chatters} />
     </div>
   );
 }

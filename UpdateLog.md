@@ -1,3 +1,34 @@
+## Unreleased
+
+- **跨机拉取依赖自愈**：`sync.py`（「本地同步」）与 `deploy-static-site-remote.py` 自动检测 `package.json` / `package-lock.json` 更新并触发 `npm ci`（并修复 Windows 下流式调用 `npm.cmd` 的 `shell` 参数），避免拉取新增前端依赖后构建报 `Module not found`。
+
+- **控制台「同步 Blog」拆分与增量上传优化**：
+  - 将操作栏原「同步 Blog」拆分为 **本地同步**（原位：镜像到 `XHBlogs` + 本地静态打包生成 `out/`）与 **远程上传**（位于本地同步与 `git commit message` 输入框之间：`--skip-build` 跳过打包直接增量上传远端主机），新增 `/api/sync/sync-local-build` 与 `/api/sync/upload-remote` 接口（兼容 Linux 与 Windows）。
+  - `scripts/deploy-static-site-remote.sh` 与 `scripts/deploy-static-site-remote.py` 的 `rsync` 参数由 `-az` 改为 `-azc`（按文件内容校验和比对），避免每次打包刷新 `mtime` 导致未改动的大静态资源重复传输；远端目录、域名与端口抽离到 git 忽略的 `scripts/deploy.local.env`（仓库提供 `.example` 模板）。
+- **Markdown 中文标点加粗/斜体修复**：`XHBlogs` 与 `my-blog-manager` 的 `renderMarkdown.mjs` 接入 `remark-cjk-friendly` 及混合英文+中文弯引号加粗兜底插件（仅作用于纯文本节点，不影响代码与公式），修复 `**“需求”**有**“欲望”**`、`ai**“自己来选择”**` 等紧邻中文标点时露出 `**` 或错位加粗的问题；控制台编辑器 `RichTextEditor.tsx` 接入 `markdown-it-cjk-friendly` 以修复粘贴 Markdown 时的解析；补充 `renderMarkdown.test.mjs` 单元测试。
+- **Windows + Linux 跨平台适配**：
+  - 部署脚本 `scripts/deploy-static-site-remote.sh` 与 `scripts/deploy-static-site-remote.py` 从本机 `scripts/hosts.conf`（git 忽略，仓库提供 `hosts.conf.example`）读取 SSH 主机别名（Linux 走 `rsync`，Windows 走 SHA256 增量 `tar-over-ssh`）。
+  - `picbed.py` 从本机 `~/.config/r2.env`（或 `R2_ENV_PATH` 环境变量）读取 Cloudflare R2 图床配置。
+  - `deploy_config.json` 改用相对路径 `../XHBlogs`；`launcher.py`、`deploy.py`、`sync.py`（含 `taskkill` 取消与锁等待）、`build-static.mjs`（直接调用本地 Next.js CLI + 中断自愈 `.static-park` / `.next/lock`）适配 Windows 与 Linux。
+- **归档排版**：去掉「中枢链路」与视图切换滑块，仅保留矩阵网格；标签栏占满玻璃框。
+- **项目链接类型**：`githubUrl` 重命名为通用 `url`；新增 `linkType: github | pan`；网盘用原图轮廓 `pan-drive.png` mask 图标（不反相）；控制台可切换类型。
+- **控制台杂谈列表**：去掉瀑布流 / 进出场动画与卡片 `backdrop-blur`，改回 grid + 实色卡，避免 WebKit 显示不全；展示站动画保留。
+- **杂谈动画 / 首页简介**：杂谈列表恢复 CSS columns 瀑布流、玻璃卡片与 framer-motion 进出场（仍不包 PageTransition）；首页自我介绍去掉 `max-w-md`、加 `whitespace-pre-line` 以撑满并显示换行。
+- **返回上一级**：文章 / 杂谈详情固定回到归档、杂谈列表（不再 `history.back`）；项目与友链页去掉该按钮；移动端悬浮返回仅在详情页出现。
+- **内置静态部署脚本**：静态增量部署脚本内置于 monorepo `scripts/` 目录，控制台 `sync.py` 默认调用此处。
+- **正文 TOC / 外链**：`rehype-slug` 为标题生成 GFM ID，目录锚点可跳转；http(s) 外链新标签打开（`noopener noreferrer`）；侧栏 TOC 保留渲染 ID 不再覆盖。
+- **纯静态导出模式**：公网默认以 `STATIC_EXPORT=1` 导出纯静态 `out/`，通过增量同步 + 远端原子切换上线。
+- **说说退役**：删除 `moments/` 数据、`app/moments`、About 动态聚合、CMS `/api/moments` 与 sync 目录；编辑器与展示站均不可再访问。
+- **杂谈展示**：列表改为 CSS grid、卡片去 `backdrop-blur`；`/chatter` 去掉 PageTransition；去掉全局 `backdrop-blur` 永久 `will-change`，修复编辑器 WebKit 下悬停才显示。
+- **Markdown 公式**：CMS 保存时保护 `$...$` / `$$...$$`，避免下标 `_` 被转义；管理端详情复用 `renderMarkdown`；杂谈列表与归档卡片用纯文本摘要（公式显示为 `[公式]`）。
+- **详情标签标题**：文章 / 杂谈详情页 `generateMetadata`，浏览器标签显示「篇名 | 站点名」。
+- **控制台窗口**：启动默认最大化；顶栏绿色按钮改为真正 maximize（不再 toggle 全屏）。
+- **保存转换**：HTML→MD 时先保护 `<code>`/`<pre>` 再识别公式，避免 `$ git` / `<code>$</code>` 被误当 KaTeX 撕坏表格。
+- **控制台上线**：去掉 GitHub/Vercel 双轨 UI；操作栏支持本地同步打包、远程增量上传与 monorepo **git推送**；支持桌面/开始菜单「XHBlogs 控制台」快捷方式。
+- **图床**：设置 → 图库支持 R2 **批量上传**；编辑器图床工作台仍单张上传。
+- **详情页**：控制台去掉 `MusicProvider` 后，文章/杂谈详情移除 `SidebarLyric`，避免 `useMusic` 崩溃。
+- 支持 Debian 自托管：`XHBlogs` 启用 Next.js `standalone`，新增 `deploy/` 构建与 rsync 脚本、systemd/nginx 模板与技术文档；根 README 增加自托管入口。推荐在 Linux 机构建，服务器只运行 Node + nginx（443/80 → `127.0.0.1:3000`）。**注意**：`deploy/` 为 Node standalone **备选**路径；本 fork 生产默认以纯静态导出为准。
+
 ## 0.4.5 - 2026-11-11
 
 - 基于 Kai0809v 的 PR #30 加入大肥鱼，与煤球二选一。支持拖动、调整大小、点击动画、复用已有的手动聊天，以及可选的浏览器本地待办和固定台词。改用透明画布，避免切换动画时偶发白框。

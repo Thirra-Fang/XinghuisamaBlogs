@@ -15,6 +15,7 @@ import ClientSocials from '../../../components/ClientSocials';
 import ClientTOC from '../../../components/ClientTOC';
 import BackButton from '../../../components/BackButton';
 import Comments from '../../../components/Comments';
+import { isStaticExport } from '../../../lib/staticExport';
 import SidebarLyric from '../../../components/SidebarLyric';
 
 export async function generateStaticParams() {
@@ -28,6 +29,17 @@ export async function generateStaticParams() {
     .map((name) => ({
       slug: name.replace(/\.md$/, ''),
     }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const fullPath = path.join(process.cwd(), 'posts', `${slug}.md`);
+  if (!fs.existsSync(fullPath)) {
+    return { title: siteConfig.title };
+  }
+  const { data } = matter(fs.readFileSync(fullPath, 'utf8'));
+  const name = data.title || '无标题';
+  return { title: `${name} | ${siteConfig.title}` };
 }
 
 function extractToc(content: string) {
@@ -132,7 +144,7 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
             </div>
 
             <div className="p-5 md:p-12 relative">
-              <BackButton />
+              <BackButton href="/timeline" />
 
               <header className="mb-6 md:mb-8 border-b border-slate-300/50 dark:border-slate-700 pb-5 md:pb-6 relative">
                 <h1 className="text-2xl md:text-4xl font-bold text-slate-900 dark:text-white mb-4 tracking-tight transition-colors duration-700 pr-16 md:pr-24 leading-snug">
@@ -271,9 +283,11 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
                 />
               </div>
 
-              <div className="mt-12 md:mt-16">
-                <Comments />
-              </div>
+              {!isStaticExport && (
+                <div className="mt-12 md:mt-16">
+                  <Comments />
+                </div>
+              )}
 
             </div>
           </article>
@@ -288,7 +302,7 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
               <ClientSocials />
             </div>
 
-            <SidebarLyric />
+            {!isStaticExport && <SidebarLyric />}
 
             <div className="bg-white/60 dark:bg-slate-800/50 backdrop-blur-xl rounded-3xl p-6 border border-white/40 dark:border-white/10 shadow-xl">
               <h3 className="font-black text-slate-900 dark:text-white mb-4 border-l-4 border-indigo-500 pl-2 text-sm">RECOMMENDED</h3>

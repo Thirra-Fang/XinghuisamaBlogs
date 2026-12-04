@@ -16,6 +16,7 @@ import ClientSocials from '../../../components/ClientSocials';
 import SidebarLyric from '../../../components/SidebarLyric';
 import BackButton from '../../../components/BackButton';
 import Comments from '../../../components/Comments';
+import { isStaticExport } from '../../../lib/staticExport';
 
 export async function generateStaticParams() {
   const chattersDirectory = path.join(process.cwd(), 'chatters');
@@ -26,6 +27,17 @@ export async function generateStaticParams() {
     .map((name) => ({
       slug: name.replace(/\.md$/, ''),
     }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const fullPath = path.join(process.cwd(), 'chatters', `${slug}.md`);
+  if (!fs.existsSync(fullPath)) {
+    return { title: siteConfig.title };
+  }
+  const { data } = matter(fs.readFileSync(fullPath, 'utf8'));
+  const name = data.title || '碎片记录';
+  return { title: `${name} | ${siteConfig.title}` };
 }
 
 async function getChatterData(slug: string) {
@@ -135,7 +147,7 @@ export default async function ChatterDetail({ params }: { params: Promise<{ slug
             )}
 
             <div className="p-5 md:p-14 relative">
-              <BackButton />
+              <BackButton href="/chatter" />
 
               <header className="mb-6 md:mb-10 border-b border-slate-300/30 dark:border-slate-700/50 pb-5 md:pb-8 relative">
                 <h1 className="text-2xl md:text-5xl font-black text-slate-900 dark:text-white mb-4 md:mb-6 tracking-tight transition-colors duration-700 pr-16 md:pr-24 leading-snug md:leading-tight">
@@ -279,9 +291,11 @@ export default async function ChatterDetail({ params }: { params: Promise<{ slug
                 />
               </div>
 
-              <div className="mt-10 md:mt-12">
-                <Comments />
-              </div>
+              {!isStaticExport && (
+                <div className="mt-10 md:mt-12">
+                  <Comments />
+                </div>
+              )}
 
             </div>
           </article>
@@ -296,7 +310,7 @@ export default async function ChatterDetail({ params }: { params: Promise<{ slug
               <ClientSocials />
             </div>
 
-            <SidebarLyric />
+            {!isStaticExport && <SidebarLyric />}
 
             <div className="bg-white/60 dark:bg-slate-800/50 backdrop-blur-xl rounded-3xl p-6 border border-white/40 dark:border-white/10 shadow-xl">
               <div className="flex justify-between items-center mb-6">

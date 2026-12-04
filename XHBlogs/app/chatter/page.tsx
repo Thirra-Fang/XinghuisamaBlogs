@@ -2,9 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import Navbar from '../../components/Navbar';
-import PageTransition from '../../components/PageTransition';
 import ChatterBoard from './ChatterBoard';
 import { siteConfig } from '@/siteConfig';
+import { mdExcerpt } from '../../lib/mdExcerpt';
 
 
 export const metadata = {
@@ -37,7 +37,7 @@ export default function ChatterPage() {
         tags: data.tags || [],
         mood: data.mood || '',
         cover: data.cover || '',
-        content: content.replace(/^#+ .*\n/m, '') // 去除开头的 markdown 标题以优化截取显示
+        content: mdExcerpt(content.replace(/^#+ .*\n/m, ''))
       };
     }).sort((a, b) => (new Date(b.date).getTime() - new Date(a.date).getTime())); // 按时间倒序
   } catch (e) {
@@ -47,10 +47,8 @@ export default function ChatterPage() {
   return (
     <div className="min-h-screen relative pb-10">
       <Navbar />
-      <PageTransition>
-        {/* 将解析好的数据传递给客户端组件进行瀑布流渲染 */}
-        <ChatterBoard chatters={chatters} />
-      </PageTransition>
+      {/* 不包 PageTransition：opacity/transform 祖先会让卡片在 WebKit 下卡透明 */}
+      <ChatterBoard chatters={chatters} />
     </div>
   );
 }

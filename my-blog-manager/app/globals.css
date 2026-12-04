@@ -31,13 +31,12 @@
     --tw-prose-links: var(--color-indigo-400);
   }
 
-  [class*="backdrop-blur-"] {
-    will-change: backdrop-filter;
-    -webkit-backdrop-filter: blur(12px);
+  .prose .katex-display {
+    overflow-x: auto;
   }
 
-  .group:hover img {
-    will-change: transform;
+  [class*="backdrop-blur-"] {
+    -webkit-backdrop-filter: blur(12px);
   }
 }
 
@@ -53,10 +52,6 @@ input[type=range]::-webkit-slider-thumb {
 
 /* 4. 火狐专项优化与布局兜底 */
 @layer base {
-  [class*="backdrop-blur-"] {
-    will-change: backdrop-filter;
-  }
-
   @-moz-document url-prefix() {
     [class*="backdrop-blur-md"] {
       backdrop-filter: blur(8px) !important;

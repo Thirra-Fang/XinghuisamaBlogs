@@ -5,3 +5,5 @@
 __pycache__/
 *.py[cod]
 /tests/tmp*/
+scripts/hosts.conf
+scripts/deploy.local.env

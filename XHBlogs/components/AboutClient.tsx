@@ -4,13 +4,15 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BookOpen, MessageSquare, Sparkles, Activity } from 'lucide-react';
 import Comments from './Comments';
+import ClientSocials from './ClientSocials';
+import { isStaticExport } from '../lib/staticExport';
 import { siteConfig } from '../siteConfig';
 import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 
 type ActivityRecord = {
   id: string;
-  type: '文章' | '杂谈' | '说说';
+  type: '文章' | '杂谈';
   title: string;
   date: string;
   url: string;
@@ -19,11 +21,11 @@ type ActivityRecord = {
 export default function AboutClient({
   contentHtml,
   coverImage,
-  activities
+  activities = []
 }: {
   contentHtml: string,
   coverImage: string,
-  activities: ActivityRecord[]
+  activities?: ActivityRecord[]
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -118,7 +120,6 @@ export default function AboutClient({
     switch(type) {
       case '文章': return 'text-indigo-600 dark:text-indigo-400';
       case '杂谈': return 'text-purple-600 dark:text-purple-400';
-      case '说说': return 'text-pink-600 dark:text-pink-400';
       default: return 'text-slate-500 dark:text-slate-400';
     }
   };
@@ -136,26 +137,15 @@ export default function AboutClient({
           <img src={siteConfig.avatarUrl} alt="avatar" className="w-full h-full object-cover" />
         </div>
 
-        {/* 🌟 核心修复区：手机端排版优雅适配 */}
-        <div className="mt-4 md:mt-6 mb-6 md:mb-8 relative flex flex-col md:flex-row md:items-end justify-between gap-5 md:gap-4">
-          <div className="text-center md:text-left">
-            <h1 className="text-3xl md:text-5xl font-black text-slate-900 dark:text-white tracking-tight mb-1 md:mb-3 transition-colors duration-700">关于我</h1>
+        <div className="mt-4 md:mt-6 mb-6 md:mb-8 relative flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl md:text-5xl font-black text-slate-900 dark:text-white tracking-tight mb-2 md:mb-3 transition-colors duration-700">关于我</h1>
             <p className="text-sm md:text-lg text-indigo-600 dark:text-indigo-400 font-bold tracking-widest uppercase transition-colors duration-700">Hello World, I'm {siteConfig.authorName}</p>
           </div>
 
-          <div className="flex items-center w-full md:w-auto gap-1 bg-white/50 dark:bg-slate-900/50 p-1 md:p-1.5 rounded-xl md:rounded-2xl shadow-inner border border-white/40 dark:border-white/5">
-            <button
-              onClick={() => handleTabChange('intro')}
-              className={`flex-1 md:flex-none px-4 md:px-6 py-2 md:py-2 rounded-lg md:rounded-xl text-xs md:text-sm font-black transition-all duration-300 ${activeTab === 'intro' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-500 hover:text-indigo-500'}`}
-            >
-              自我介绍
-            </button>
-            <button
-              onClick={() => handleTabChange('activity')}
-              className={`flex-1 md:flex-none px-4 md:px-6 py-2 md:py-2 rounded-lg md:rounded-xl text-xs md:text-sm font-black transition-all duration-300 ${activeTab === 'activity' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-500 hover:text-indigo-500'}`}
-            >
-              研究动态
-            </button>
+          <div className="flex items-center gap-1 bg-white/50 dark:bg-slate-900/50 p-1.5 rounded-2xl shadow-inner border border-white/40 dark:border-white/5">
+            <button onClick={() => handleTabChange('intro')} className={`px-6 py-2 rounded-xl text-sm font-black transition-all duration-300 ${activeTab === 'intro' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-500 hover:text-indigo-500'}`}>自我介绍</button>
+            <button onClick={() => handleTabChange('activity')} className={`px-6 py-2 rounded-xl text-sm font-black transition-all duration-300 ${activeTab === 'activity' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-500 hover:text-indigo-500'}`}>研究动态</button>
           </div>
         </div>
 
@@ -214,7 +204,10 @@ export default function AboutClient({
                 `}</style>
                 <div className="prose prose-slate dark:prose-invert prose-base md:prose-lg max-w-none text-slate-800 dark:text-slate-200 font-serif transition-colors duration-700 leading-relaxed scroll-smooth" dangerouslySetInnerHTML={{ __html: contentHtml }} />
               </div>
-              <div className="mt-12 md:mt-16"><Comments /></div>
+              <div className="mt-10 md:mt-12 flex justify-center md:justify-start">
+                <ClientSocials />
+              </div>
+              {!isStaticExport && <div className="mt-12 md:mt-16"><Comments /></div>}
             </motion.div>
           )}
 
@@ -229,8 +222,9 @@ export default function AboutClient({
 
                 <div className="flex gap-2">
 
+                  {/* 🌟 核心修复区 1：左侧星期轴采用绝对矩阵对齐法 */}
                   <div className="flex flex-col shrink-0">
-                    <div className="h-4 mb-1"></div>
+                    <div className="h-4 mb-1"></div> {/* 给上面的月份让出空间 */}
                     <div className="flex flex-col gap-[4px] text-[10px] text-slate-400">
                       <div className="h-[11px] md:h-[13px]"></div>
                       <div className="h-[11px] md:h-[13px] leading-none flex items-center">Mon</div>
@@ -245,6 +239,7 @@ export default function AboutClient({
                   <div ref={heatmapScrollRef} className="flex-1 overflow-x-auto pb-4 custom-scrollbar scroll-smooth relative">
                     <div className="min-w-[700px]">
 
+                      {/* 🌟 核心修复区 2：顶部月份采用绝对宽度的 Flex 格子对齐法 */}
                       <div className="flex gap-[4px] text-[10px] text-slate-400 mb-1 h-4">
                         {weeks.map((week, idx) => {
                           const firstDay = week[0];
@@ -261,6 +256,7 @@ export default function AboutClient({
                         })}
                       </div>
 
+                      {/* 这是热力图本体（尺寸没有变，但上面的月份和左边的星期已经完全和它同宽同高了） */}
                       <div className="flex gap-[4px]">
                         {weeks.map((week, i) => (
                           <div key={i} className="flex flex-col gap-[4px]">
@@ -296,15 +292,12 @@ export default function AboutClient({
 
               <div className="relative pl-6 md:pl-8 border-l-2 border-indigo-500/20 dark:border-indigo-400/20 space-y-6 md:space-y-8">
                 {activities.map((act, index) => {
-                  const isMoment = act.type === '说说';
-                  const targetUrl = isMoment ? '/moments' : act.url;
-
                   return (
                     <div key={index} className="relative group">
                       <div className="absolute -left-[31px] md:-left-[39px] top-1/2 -translate-y-1/2 w-3 h-3 md:w-4 md:h-4 bg-white dark:bg-slate-800 border-2 border-indigo-500 rounded-full group-hover:scale-125 transition-transform duration-300 z-10"></div>
 
                       <Link
-                        href={targetUrl}
+                        href={act.url}
                         className="flex flex-col md:flex-row md:items-center gap-3 bg-white/60 dark:bg-slate-800/60 backdrop-blur-md p-4 rounded-2xl border border-white/50 dark:border-white/5 shadow-sm hover:shadow-lg transition-all group-hover:-translate-y-1 cursor-pointer block relative overflow-hidden"
                       >
                         <div className="flex items-center gap-3 w-full md:w-auto">
@@ -314,7 +307,7 @@ export default function AboutClient({
                             <div className="flex items-center gap-2">
                               <span className="font-black text-slate-800 dark:text-slate-200 text-sm">{siteConfig.authorName}</span>
                               <span className={`text-xs font-bold ${getTypeColor(act.type)}`}>
-                                {isMoment ? '发布了 说说' : `更新了 ${act.type}`}
+                                {`更新了 ${act.type}`}
                               </span>
                             </div>
 
@@ -324,20 +317,12 @@ export default function AboutClient({
                           </div>
                         </div>
 
-                        {!isMoment && (
-                          <>
-                            <div className="hidden md:block w-px h-8 bg-slate-300 dark:bg-slate-600 mx-2 shrink-0"></div>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-sm md:text-base font-black text-slate-800 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                                《{act.title}》
-                              </div>
-                            </div>
-                          </>
-                        )}
-
-                        {isMoment && (
-                          <div className="flex-1 hidden md:block"></div>
-                        )}
+                        <div className="hidden md:block w-px h-8 bg-slate-300 dark:bg-slate-600 mx-2 shrink-0"></div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm md:text-base font-black text-slate-800 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                            《{act.title}》
+                          </div>
+                        </div>
 
                         <div className="hidden md:block text-[11px] font-mono text-slate-400 shrink-0 ml-auto bg-slate-100 dark:bg-slate-900/50 px-2 py-1 rounded-md">
                           {formatDateTime(act.date)}
